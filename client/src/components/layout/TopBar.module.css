@@ -1,0 +1,78 @@
+.topbar {
+  height: var(--topbar-h);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem;
+  gap: 1rem;
+  flex-shrink: 0;
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nameWrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  justify-content: center;
+}
+
+.nameBtn {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: background 0.15s;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nameBtn:hover { background: var(--surface2); }
+
+.nameInput {
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: center;
+  max-width: 300px;
+}
+
+.dirty {
+  color: var(--accent);
+  font-size: 0.6rem;
+  line-height: 1;
+}
+
+.btnOutline {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 0.8rem;
+  transition: background 0.15s;
+}
+.btnOutline:hover { background: var(--surface2); }
+
+.btnPrimary {
+  padding: 0.4rem 1.1rem;
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--radius);
+  font-weight: 500;
+  font-size: 0.85rem;
+  min-width: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+.btnPrimary:hover:not(:disabled) { background: var(--accent-hover); }
+.btnPrimary:disabled { opacity: 0.4; cursor: not-allowed; }
