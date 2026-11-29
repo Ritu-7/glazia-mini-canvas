@@ -8,29 +8,52 @@ import { TextElement } from './TextElement';
 import { TransformerWrapper } from './TransformerWrapper';
 
 export function CanvasStage() {
-  const elements     = useCanvasStore((s) => s.elements);
-  const selectedId   = useCanvasStore((s) => s.selectedId);
-  const canvasWidth  = useCanvasStore((s) => s.canvasWidth);
-  const canvasHeight = useCanvasStore((s) => s.canvasHeight);
+  const elements      = useCanvasStore((s) => s.elements);
+  const selectedId    = useCanvasStore((s) => s.selectedId);
+  const canvasWidth   = useCanvasStore((s) => s.canvasWidth);
+  const canvasHeight  = useCanvasStore((s) => s.canvasHeight);
   const setSelectedId = useCanvasStore((s) => s.setSelectedId);
   const updateElement = useCanvasStore((s) => s.updateElement);
+  const deleteElement = useCanvasStore((s) => s.deleteElement);
+  const undo          = useCanvasStore((s) => s.undo);
+  const redo          = useCanvasStore((s) => s.redo);
 
   const stageRef = useRef<Konva.Stage>(null);
 
-  // Delete key handler — works when stage has focus
+  // ── Global keyboard handler ───────────────────────────────────────────────
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (
-        (e.key === 'Delete' || e.key === 'Backspace') &&
-        selectedId &&
-        // Don't fire when typing in an input
-        !(e.target instanceof HTMLInputElement) &&
-        !(e.target instanceof HTMLTextAreaElement)
-      ) {
-        useCanvasStore.getState().deleteElement(selectedId);
+      const inInput =
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement;
+
+      // Delete / Backspace — remove selected element
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !inInput) {
+        deleteElement(selectedId);
+        return;
+      }
+
+      // Ctrl+Z — undo
+      if (e.key === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+        return;
+      }
+
+      // Ctrl+Shift+Z — redo
+      if (e.key === 'z' && (e.ctrlKey || e.metaKey) && e.shiftKey) {
+        e.preventDefault();
+        redo();
+        return;
+      }
+
+      // Ctrl+Y — redo (Windows convention)
+      if (e.key === 'y' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        redo();
       }
     },
-    [selectedId]
+    [selectedId, deleteElement, undo, redo]
   );
 
   useEffect(() => {
@@ -46,7 +69,15 @@ export function CanvasStage() {
   };
 
   return (
-    <div style={{ background: '#fff', display: 'inline-block', boxShadow: '0 4px 24px rgba(0,0,0,0.3)' }}>
+    <div
+      style={{
+        background: '#fff',
+        display: 'inline-block',
+        boxShadow: '0 4px 24px rgba(0,0,0,0.3)',
+        borderRadius: '4px',
+        overflow: 'hidden',
+      }}
+    >
       <Stage
         ref={stageRef}
         width={canvasWidth}
@@ -70,10 +101,7 @@ export function CanvasStage() {
             if (el.type === 'text')   return <TextElement   {...commonProps} />;
             return null;
           })}
-          <TransformerWrapper
-            stageRef={stageRef}
-            selectedId={selectedId}
-          />
+          <TransformerWrapper stageRef={stageRef} selectedId={selectedId} />
         </Layer>
       </Stage>
     </div>
