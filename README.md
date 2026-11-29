@@ -14,6 +14,12 @@ Draw rectangles, circles and text on a canvas, style them in the properties pane
 - **Canvas management** — Create, list, open, save, delete canvases
 - **Persistence** — MongoDB; reopen any canvas and all positions, sizes, colours, and rotation are restored exactly
 - **UX polish** — Unsaved-changes indicator, loading spinners, toast notifications, error states
+- **Bonus 1: Undo / Redo** — Full history stack in Zustand with `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y` and toolbar buttons
+- **Bonus 2: Layering (z-order)** — Bring Forward (`]`), Send Backward (`[`), Bring to Front (`}`), Send to Back (`{`)
+- **Bonus 3: PNG Export** — Download canvas composition directly as a PNG image
+- **Bonus 4: Grid & Snapping** — Toggleable dot grid with automatic coordinate and dimension snapping
+- **Bonus 5: Zoom & Pan** — Mouse wheel zoom towards cursor, TopBar zoom controls, Space+Drag panning
+- **Bonus 6: Auto-Save** — Debounced auto-save (2.5s) for saved canvases with status indicator
 
 ---
 
@@ -253,13 +259,11 @@ curl -s -X DELETE http://localhost:5000/api/canvases/CANVAS_ID -w "%{http_code}"
 
 ## Known Limitations / Incomplete Features
 
-- Text is not double-click editable on canvas (edit via Properties Panel instead)
-- No z-order controls (bonus — not implemented)
-- No grid/snap (bonus — not implemented)
-- No zoom/pan (bonus — not implemented)
-- No authentication (intentionally skipped per spec)
-- Canvas dimensions are fixed at creation time (not resizable after)
-- Bundle size is ~513KB gzipped (Konva is large) — could be reduced with dynamic imports
+- Text is not double-click editable directly on canvas (edited cleanly via Properties Panel instead)
+- Authentication is omitted (intentionally skipped per assignment specification)
+- Canvas dimensions are configured at creation time (1200x700 by default)
+- Bundle size is ~519KB minified (~165KB gzipped), primarily due to Konva.js
+
 
 ---
 
@@ -302,3 +306,7 @@ curl -s -X DELETE http://localhost:5000/api/canvases/CANVAS_ID -w "%{http_code}"
 | How do you prevent saving invalid element data? | The `validate` middleware wraps every route. For PUT, it validates both the `:id` param (ObjectId regex) and the request body (Zod). The controller only runs if both pass. |
 | Why nanoid for element IDs, not Mongo ObjectId? | Elements are sub-documents, not top-level collections. We need a stable ID before saving. nanoid is generated client-side, collision-resistant, and human-readable. |
 | How would you add undo/redo? | Store a `history: CanvasElement[][]` stack. Push a snapshot before each mutation. Ctrl+Z calls `undo()` which pops from history and replaces `elements`. |
+| How is z-order (layering) implemented? | Elements render in array order in Konva (`elements[0]` is bottom). Moving an element forward/backward simply swaps adjacent indices in the store array, preserving full undo/redo. |
+| How does grid snapping work? | A pure function `snap(val, gridSize, enabled)` rounds coordinates/dimensions on `dragEnd` and `transformEnd`. A CSS radial-gradient renders the dot grid efficiently. |
+| How does zoom and pan work? | The Konva `<Stage>` is controlled via `scaleX`/`scaleY` (zoom) and `x`/`y` (pan). Wheel events calculate pointer-relative zoom so zooming focuses naturally on the cursor. Space+drag pans the stage. |
+| How does debounced auto-save work? | A `useEffect` watches `elements`, `canvasName`, and `isDirty`. When `canvasId` exists and the canvas is dirty, a 2.5s timer triggers `handleSave(silent=true)`, resetting on new input. |
