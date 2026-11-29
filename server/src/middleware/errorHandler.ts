@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import mongoose from 'mongoose';
 
 /**
  * Centralised error handler.
@@ -13,6 +14,42 @@ export function errorHandler(
   _next: NextFunction
 ): void {
   console.error('[ErrorHandler]', err);
+
+  // Mongoose Validation Error -> HTTP 400
+  if (err instanceof mongoose.Error.ValidationError || err.name === 'ValidationError') {
+    const valErr = err as mongoose.Error.ValidationError;
+    const details = valErr.errors
+      ? Object.values(valErr.errors).map((e) => ({
+          path: e.path,
+          message: e.message,
+        }))
+      : undefined;
+
+    res.status(400).json({
+      error: {
+        message: 'Validation failed',
+        details,
+      },
+    });
+    return;
+  }
+
+  // Mongoose Cast Error (e.g. invalid ObjectId format) -> HTTP 400
+  if (err instanceof mongoose.Error.CastError || err.name === 'CastError') {
+    const castErr = err as mongoose.Error.CastError;
+    res.status(400).json({
+      error: {
+        message: `Invalid ${castErr.path}: ${castErr.value}`,
+        details: [
+          {
+            path: castErr.path,
+            message: castErr.message,
+          },
+        ],
+      },
+    });
+    return;
+  }
 
   // Check for a custom status code attached to the error
   const status = (err as Error & { status?: number }).status ?? 500;
