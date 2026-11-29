@@ -16,6 +16,18 @@ interface CanvasState {
   // Dirty flag: true whenever elements/name changed since last save
   isDirty: boolean;
 
+  // ── Grid & Snapping ──────────────────────────────────────────────────────
+  snapToGrid: boolean;
+  gridSize:   number;
+  setSnapToGrid: (enabled: boolean) => void;
+
+  // ── Zoom & Pan ───────────────────────────────────────────────────────────
+  zoom: number;
+  pan:  { x: number; y: number };
+  setZoom:   (zoom: number) => void;
+  setPan:    (pan: { x: number; y: number }) => void;
+  resetView: () => void;
+
   // ── Undo / Redo history ──────────────────────────────────────────────────
   // Each entry is a full snapshot of the elements array at a point in time.
   // We keep at most MAX_HISTORY entries to cap memory usage.
@@ -27,6 +39,10 @@ interface CanvasState {
   updateElement: (id: string, patch: Partial<CanvasElement>) => void;
   deleteElement: (id: string) => void;
   setSelectedId: (id: string | null) => void;
+  bringForward:  (id: string) => void;
+  sendBackward:  (id: string) => void;
+  bringToFront:  (id: string) => void;
+  sendToBack:    (id: string) => void;
 
   // ── Undo / Redo ──────────────────────────────────────────────────────────
   undo: () => void;
@@ -59,8 +75,17 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   elements:     [],
   selectedId:   null,
   isDirty:      false,
+  snapToGrid:   false,
+  gridSize:     20,
+  zoom:         1,
+  pan:          { x: 0, y: 0 },
   past:         [],
   future:       [],
+
+  setSnapToGrid: (enabled) => set({ snapToGrid: enabled }),
+  setZoom:       (zoom) => set({ zoom: Math.min(3, Math.max(0.2, zoom)) }),
+  setPan:        (pan) => set({ pan }),
+  resetView:     () => set({ zoom: 1, pan: { x: 0, y: 0 } }),
 
   // ── Element actions ────────────────────────────────────────────────────────
 
@@ -92,6 +117,66 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     })),
 
   setSelectedId: (id) => set({ selectedId: id }),
+
+  bringForward: (id) =>
+    set((s) => {
+      const idx = s.elements.findIndex((el) => el.id === id);
+      if (idx === -1 || idx >= s.elements.length - 1) return s;
+      const newElements = [...s.elements];
+      const temp = newElements[idx];
+      newElements[idx] = newElements[idx + 1];
+      newElements[idx + 1] = temp;
+      return {
+        past: pushHistory(s.past, s.elements),
+        future: [],
+        elements: newElements,
+        isDirty: true,
+      };
+    }),
+
+  sendBackward: (id) =>
+    set((s) => {
+      const idx = s.elements.findIndex((el) => el.id === id);
+      if (idx <= 0) return s;
+      const newElements = [...s.elements];
+      const temp = newElements[idx];
+      newElements[idx] = newElements[idx - 1];
+      newElements[idx - 1] = temp;
+      return {
+        past: pushHistory(s.past, s.elements),
+        future: [],
+        elements: newElements,
+        isDirty: true,
+      };
+    }),
+
+  bringToFront: (id) =>
+    set((s) => {
+      const idx = s.elements.findIndex((el) => el.id === id);
+      if (idx === -1 || idx === s.elements.length - 1) return s;
+      const target = s.elements[idx];
+      const remaining = s.elements.filter((el) => el.id !== id);
+      return {
+        past: pushHistory(s.past, s.elements),
+        future: [],
+        elements: [...remaining, target],
+        isDirty: true,
+      };
+    }),
+
+  sendToBack: (id) =>
+    set((s) => {
+      const idx = s.elements.findIndex((el) => el.id === id);
+      if (idx <= 0) return s;
+      const target = s.elements[idx];
+      const remaining = s.elements.filter((el) => el.id !== id);
+      return {
+        past: pushHistory(s.past, s.elements),
+        future: [],
+        elements: [target, ...remaining],
+        isDirty: true,
+      };
+    }),
 
   // ── Undo / Redo ────────────────────────────────────────────────────────────
 
@@ -138,6 +223,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       elements:     [],
       selectedId:   null,
       isDirty:      false,
+      zoom:         1,
+      pan:          { x: 0, y: 0 },
       past:         [],
       future:       [],
     }),
@@ -155,6 +242,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       elements:     doc.elements,
       selectedId:   null,
       isDirty:      false,
+      zoom:         1,
+      pan:          { x: 0, y: 0 },
       past:         [],
       future:       [],
     }),

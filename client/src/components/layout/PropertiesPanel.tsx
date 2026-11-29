@@ -28,11 +28,16 @@ function NumInput({
 }
 
 export function PropertiesPanel() {
-  const selectedId   = useCanvasStore((s) => s.selectedId);
-  const elements     = useCanvasStore((s) => s.elements);
+  const selectedId    = useCanvasStore((s) => s.selectedId);
+  const elements      = useCanvasStore((s) => s.elements);
   const updateElement = useCanvasStore((s) => s.updateElement);
+  const bringForward  = useCanvasStore((s) => s.bringForward);
+  const sendBackward  = useCanvasStore((s) => s.sendBackward);
+  const bringToFront  = useCanvasStore((s) => s.bringToFront);
+  const sendToBack    = useCanvasStore((s) => s.sendToBack);
 
-  const el: CanvasElement | undefined = elements.find((e) => e.id === selectedId);
+  const elIndex = elements.findIndex((e) => e.id === selectedId);
+  const el: CanvasElement | undefined = elements[elIndex];
 
   const patch = (p: Partial<CanvasElement>) => {
     if (el) updateElement(el.id, p);
@@ -48,11 +53,55 @@ export function PropertiesPanel() {
     );
   }
 
+  const isAtFront = elIndex === elements.length - 1;
+  const isAtBack = elIndex === 0;
+
   return (
     <aside className={styles.panel}>
       <h3 className={styles.heading}>
         {el.type === 'rect' ? 'Rectangle' : el.type === 'circle' ? 'Circle' : 'Text'}
       </h3>
+
+      {/* ── Layering (z-order) ───────────────── */}
+      <section className={styles.section}>
+        <span className={styles.sectionLabel}>Layering</span>
+        <div className={styles.row}>
+          <button
+            className={styles.actionBtn}
+            onClick={() => bringForward(el.id)}
+            disabled={isAtFront}
+            title="Bring Forward"
+          >
+            Forward ↑
+          </button>
+          <button
+            className={styles.actionBtn}
+            onClick={() => sendBackward(el.id)}
+            disabled={isAtBack}
+            title="Send Backward"
+          >
+            Backward ↓
+          </button>
+        </div>
+        <div className={styles.row}>
+          <button
+            className={styles.actionBtn}
+            onClick={() => bringToFront(el.id)}
+            disabled={isAtFront}
+            title="Bring to Front"
+          >
+            To Front ⇈
+          </button>
+          <button
+            className={styles.actionBtn}
+            onClick={() => sendToBack(el.id)}
+            disabled={isAtBack}
+            title="Send to Back"
+          >
+            To Back ⇊
+          </button>
+        </div>
+      </section>
 
       {/* ── Common props ─────────────────────── */}
       <section className={styles.section}>
