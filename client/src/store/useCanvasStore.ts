@@ -16,25 +16,42 @@ interface CanvasState {
   // Dirty flag: true whenever elements/name changed since last save
   isDirty: boolean;
 
+  // ── Undo / Redo history ──────────────────────────────────────────────────
+  // Each entry is a full snapshot of the elements array at a point in time.
+  // We keep at most MAX_HISTORY entries to cap memory usage.
+  past:   CanvasElement[][];  // older states, most recent at the end
+  future: CanvasElement[][];  // states undone, most recent at the end
+
   // ── Element actions ──────────────────────────────────────────────────────
-  addElement: (el: CanvasElement) => void;
+  addElement:    (el: CanvasElement) => void;
   updateElement: (id: string, patch: Partial<CanvasElement>) => void;
   deleteElement: (id: string) => void;
   setSelectedId: (id: string | null) => void;
 
+  // ── Undo / Redo ──────────────────────────────────────────────────────────
+  undo: () => void;
+  redo: () => void;
+
   // ── Canvas management actions ────────────────────────────────────────────
-  newCanvas: (name: string, width?: number, height?: number) => void;
-  loadCanvas: (doc: CanvasDoc) => void;
+  newCanvas:     (name: string, width?: number, height?: number) => void;
+  loadCanvas:    (doc: CanvasDoc) => void;
   setCanvasName: (name: string) => void;
-  markSaved: (id: string) => void;   // called after successful PUT/POST
+  markSaved:     (id: string) => void;
 }
 
-// ── Default canvas dimensions ─────────────────────────────────────────────────
-const DEFAULT_WIDTH = 1200;
+// ── Constants ─────────────────────────────────────────────────────────────────
+const DEFAULT_WIDTH  = 1200;
 const DEFAULT_HEIGHT = 700;
+const MAX_HISTORY    = 50;
+
+// ── Helper: push a snapshot to history, capping at MAX_HISTORY ────────────────
+function pushHistory(past: CanvasElement[][], snapshot: CanvasElement[]): CanvasElement[][] {
+  const next = [...past, snapshot];
+  return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
+}
 
 // ── Store ─────────────────────────────────────────────────────────────────────
-export const useCanvasStore = create<CanvasState>((set) => ({
+export const useCanvasStore = create<CanvasState>((set, get) => ({
   canvasId:     null,
   canvasName:   'Untitled Canvas',
   canvasWidth:  DEFAULT_WIDTH,
@@ -42,13 +59,23 @@ export const useCanvasStore = create<CanvasState>((set) => ({
   elements:     [],
   selectedId:   null,
   isDirty:      false,
+  past:         [],
+  future:       [],
 
   // ── Element actions ────────────────────────────────────────────────────────
+
   addElement: (el) =>
-    set((s) => ({ elements: [...s.elements, el], isDirty: true })),
+    set((s) => ({
+      past:     pushHistory(s.past, s.elements), // snapshot before mutation
+      future:   [],                              // new action clears redo stack
+      elements: [...s.elements, el],
+      isDirty:  true,
+    })),
 
   updateElement: (id, patch) =>
     set((s) => ({
+      past:     pushHistory(s.past, s.elements),
+      future:   [],
       elements: s.elements.map((el) =>
         el.id === id ? { ...el, ...patch } : el
       ),
@@ -57,6 +84,8 @@ export const useCanvasStore = create<CanvasState>((set) => ({
 
   deleteElement: (id) =>
     set((s) => ({
+      past:       pushHistory(s.past, s.elements),
+      future:     [],
       elements:   s.elements.filter((el) => el.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
       isDirty:    true,
@@ -64,7 +93,42 @@ export const useCanvasStore = create<CanvasState>((set) => ({
 
   setSelectedId: (id) => set({ selectedId: id }),
 
-  // ── Canvas management actions ──────────────────────────────────────────────
+  // ── Undo / Redo ────────────────────────────────────────────────────────────
+
+  undo: () => {
+    const { past, elements, future } = get();
+    if (past.length === 0) return;
+
+    const previous  = past[past.length - 1]; // last snapshot
+    const newPast   = past.slice(0, past.length - 1);
+    const newFuture = [elements, ...future];  // push current to redo stack
+
+    set({
+      past:    newPast,
+      future:  newFuture,
+      elements: previous,
+      isDirty: true,
+    });
+  },
+
+  redo: () => {
+    const { past, elements, future } = get();
+    if (future.length === 0) return;
+
+    const next      = future[0];
+    const newFuture = future.slice(1);
+    const newPast   = pushHistory(past, elements);
+
+    set({
+      past:    newPast,
+      future:  newFuture,
+      elements: next,
+      isDirty: true,
+    });
+  },
+
+  // ── Canvas management ──────────────────────────────────────────────────────
+
   newCanvas: (name, width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) =>
     set({
       canvasId:     null,
@@ -74,11 +138,13 @@ export const useCanvasStore = create<CanvasState>((set) => ({
       elements:     [],
       selectedId:   null,
       isDirty:      false,
+      past:         [],
+      future:       [],
     }),
 
   /**
-   * Load a canvas document from the API into the store.
-   * Called when the user opens an existing canvas.
+   * Load a full canvas document from the API into the store.
+   * Clears history so undo can't reach the previous session's state.
    */
   loadCanvas: (doc) =>
     set({
@@ -89,10 +155,12 @@ export const useCanvasStore = create<CanvasState>((set) => ({
       elements:     doc.elements,
       selectedId:   null,
       isDirty:      false,
+      past:         [],
+      future:       [],
     }),
 
   setCanvasName: (name) => set({ canvasName: name, isDirty: true }),
 
-  /** Called after a successful save — clears dirty flag and stores the id */
+  /** Called after a successful save — clears the dirty flag and stores the id */
   markSaved: (id) => set({ canvasId: id, isDirty: false }),
 }));
