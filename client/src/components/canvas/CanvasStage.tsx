@@ -6,6 +6,7 @@ import { RectElement } from './RectElement';
 import { CircleElement } from './CircleElement';
 import { TextElement } from './TextElement';
 import { TransformerWrapper } from './TransformerWrapper';
+import { setStageInstance } from './stageRef';
 
 export function CanvasStage() {
   const elements      = useCanvasStore((s) => s.elements);
@@ -39,8 +40,11 @@ export function CanvasStage() {
         e.target instanceof HTMLInputElement ||
         e.target instanceof HTMLTextAreaElement;
 
-      if (e.code === 'Space' && !inInput && !e.repeat) {
-        setIsSpacePressed(true);
+      if (e.code === 'Space' && !inInput) {
+        e.preventDefault();
+        if (!e.repeat) {
+          setIsSpacePressed(true);
+        }
       }
 
       if (inInput) return;
@@ -96,6 +100,13 @@ export function CanvasStage() {
     if (e.code === 'Space') {
       setIsSpacePressed(false);
     }
+  }, []);
+
+  useEffect(() => {
+    setStageInstance(stageRef.current);
+    return () => {
+      setStageInstance(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -160,7 +171,10 @@ export function CanvasStage() {
       }}
     >
       <Stage
-        ref={stageRef}
+        ref={(node) => {
+          (stageRef as React.MutableRefObject<Konva.Stage | null>).current = node;
+          setStageInstance(node);
+        }}
         width={canvasWidth}
         height={canvasHeight}
         scaleX={zoom}
@@ -180,17 +194,17 @@ export function CanvasStage() {
         <Layer>
           {elements.map((el) => {
             const commonProps = {
-              key: el.id,
               element: el,
               isSelected: el.id === selectedId,
+              isDraggable: !isSpacePressed,
               onSelect: () => setSelectedId(el.id),
-              onChange: (patch: Parameters<typeof updateElement>[1]) =>
-                updateElement(el.id, patch),
+              onChange: (patch: Parameters<typeof updateElement>[1], forceSnapshot?: boolean) =>
+                updateElement(el.id, patch, forceSnapshot),
             };
 
-            if (el.type === 'rect')   return <RectElement   {...commonProps} />;
-            if (el.type === 'circle') return <CircleElement {...commonProps} />;
-            if (el.type === 'text')   return <TextElement   {...commonProps} />;
+            if (el.type === 'rect')   return <RectElement   key={el.id} {...commonProps} />;
+            if (el.type === 'circle') return <CircleElement key={el.id} {...commonProps} />;
+            if (el.type === 'text')   return <TextElement   key={el.id} {...commonProps} />;
             return null;
           })}
           <TransformerWrapper stageRef={stageRef} selectedId={selectedId} />
