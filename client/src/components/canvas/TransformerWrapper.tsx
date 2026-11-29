@@ -24,6 +24,9 @@ export function TransformerWrapper({ stageRef, selectedId }: Props) {
       if (node) {
         trRef.current.nodes([node as Konva.Node]);
         trRef.current.getLayer()?.batchDraw();
+      } else {
+        trRef.current.nodes([]);
+        trRef.current.getLayer()?.batchDraw();
       }
     } else {
       // Deselect: clear the transformer
