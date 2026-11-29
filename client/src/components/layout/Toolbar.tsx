@@ -2,19 +2,16 @@ import { nanoid } from 'nanoid';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import styles from './Toolbar.module.css';
 
-const ICON = {
-  rect:   '▭',
-  circle: '◯',
-  text:   'T',
-  delete: '🗑',
-};
-
 export function Toolbar() {
-  const addElement   = useCanvasStore((s) => s.addElement);
+  const addElement    = useCanvasStore((s) => s.addElement);
   const deleteElement = useCanvasStore((s) => s.deleteElement);
-  const selectedId   = useCanvasStore((s) => s.selectedId);
-  const canvasWidth  = useCanvasStore((s) => s.canvasWidth);
-  const canvasHeight = useCanvasStore((s) => s.canvasHeight);
+  const selectedId    = useCanvasStore((s) => s.selectedId);
+  const canvasWidth   = useCanvasStore((s) => s.canvasWidth);
+  const canvasHeight  = useCanvasStore((s) => s.canvasHeight);
+  const undo          = useCanvasStore((s) => s.undo);
+  const redo          = useCanvasStore((s) => s.redo);
+  const past          = useCanvasStore((s) => s.past);
+  const future        = useCanvasStore((s) => s.future);
 
   const cx = canvasWidth  / 2;
   const cy = canvasHeight / 2;
@@ -40,7 +37,7 @@ export function Toolbar() {
       id: nanoid(), type: 'text',
       x: cx - 60, y: cy - 10,
       width: 120, fontSize: 20,
-      text: 'Double-click to edit',
+      text: 'Text',
       rotation: 0, fill: '#1e293b',
     });
 
@@ -48,31 +45,79 @@ export function Toolbar() {
     if (selectedId) deleteElement(selectedId);
   };
 
+  /** Export the Konva stage as PNG via the hidden canvas element */
+  const handleExport = () => {
+    // Find the Konva canvas element in the DOM
+    const stageCanvas = document.querySelector('.konvajs-content canvas') as HTMLCanvasElement | null;
+    if (!stageCanvas) return;
+
+    const link = document.createElement('a');
+    link.download = 'canvas-export.png';
+    link.href = stageCanvas.toDataURL('image/png');
+    link.click();
+  };
+
   return (
     <aside className={styles.toolbar}>
-      <button className={styles.btn} onClick={addRect}    title="Add Rectangle">
-        <span className={styles.icon}>{ICON.rect}</span>
+      {/* ── Add shapes ───────────────────────── */}
+      <button className={styles.btn} onClick={addRect}   title="Add Rectangle">
+        <span className={styles.icon}>▭</span>
         <span className={styles.label}>Rect</span>
       </button>
-      <button className={styles.btn} onClick={addCircle}  title="Add Circle">
-        <span className={styles.icon}>{ICON.circle}</span>
+      <button className={styles.btn} onClick={addCircle} title="Add Circle">
+        <span className={styles.icon}>◯</span>
         <span className={styles.label}>Circle</span>
       </button>
-      <button className={styles.btn} onClick={addText}    title="Add Text">
-        <span className={styles.icon}>{ICON.text}</span>
+      <button className={styles.btn} onClick={addText}   title="Add Text">
+        <span className={styles.icon}>T</span>
         <span className={styles.label}>Text</span>
       </button>
 
       <div className={styles.divider} />
 
+      {/* ── Undo / Redo ──────────────────────── */}
+      <button
+        className={styles.btn}
+        onClick={undo}
+        disabled={past.length === 0}
+        title="Undo (Ctrl+Z)"
+      >
+        <span className={styles.icon}>↩</span>
+        <span className={styles.label}>Undo</span>
+      </button>
+      <button
+        className={styles.btn}
+        onClick={redo}
+        disabled={future.length === 0}
+        title="Redo (Ctrl+Shift+Z)"
+      >
+        <span className={styles.icon}>↪</span>
+        <span className={styles.label}>Redo</span>
+      </button>
+
+      <div className={styles.divider} />
+
+      {/* ── Delete ───────────────────────────── */}
       <button
         className={`${styles.btn} ${styles.danger}`}
         onClick={handleDelete}
         disabled={!selectedId}
         title="Delete selected (Del)"
       >
-        <span className={styles.icon}>{ICON.delete}</span>
+        <span className={styles.icon}>🗑</span>
         <span className={styles.label}>Delete</span>
+      </button>
+
+      <div className={styles.divider} />
+
+      {/* ── Export PNG ───────────────────────── */}
+      <button
+        className={styles.btn}
+        onClick={handleExport}
+        title="Export as PNG"
+      >
+        <span className={styles.icon}>↓</span>
+        <span className={styles.label}>PNG</span>
       </button>
     </aside>
   );
