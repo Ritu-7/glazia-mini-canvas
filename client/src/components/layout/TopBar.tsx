@@ -43,9 +43,8 @@ export function TopBar() {
         const { data } = await canvasApi.update(canvasId, payload);
         markSaved(data._id);
       } else {
-        const { data } = await canvasApi.create({ name: canvasName, width: canvasWidth, height: canvasHeight });
-        const { data: full } = await canvasApi.update(data._id, payload);
-        markSaved(full._id);
+        const { data } = await canvasApi.create(payload);
+        markSaved(data._id);
       }
       if (silent) {
         setAutoSavedMsg('Auto-saved');
@@ -148,7 +147,7 @@ export function TopBar() {
           <button
             className={`${styles.btnPrimary} ${saving ? styles.saving : ''}`}
             onClick={() => handleSave(false)}
-            disabled={saving || !isDirty}
+            disabled={saving || (canvasId !== null && !isDirty)}
           >
             {saving ? <Spinner /> : 'Save'}
           </button>
