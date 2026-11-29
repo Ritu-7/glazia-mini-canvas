@@ -36,7 +36,7 @@ interface CanvasState {
 
   // ── Element actions ──────────────────────────────────────────────────────
   addElement:    (el: CanvasElement) => void;
-  updateElement: (id: string, patch: Partial<CanvasElement>) => void;
+  updateElement: (id: string, patch: Partial<CanvasElement>, forceSnapshot?: boolean) => void;
   deleteElement: (id: string) => void;
   setSelectedId: (id: string | null) => void;
   bringForward:  (id: string) => void;
@@ -66,6 +66,13 @@ function pushHistory(past: CanvasElement[][], snapshot: CanvasElement[]): Canvas
   return next.length > MAX_HISTORY ? next.slice(next.length - MAX_HISTORY) : next;
 }
 
+// ── Coalescing metadata for rapid edits ──────────────────────────────────────
+let lastEdit: {
+  id: string;
+  keys: string;
+  timestamp: number;
+} | null = null;
+
 // ── Store ─────────────────────────────────────────────────────────────────────
 export const useCanvasStore = create<CanvasState>((set, get) => ({
   canvasId:     null,
@@ -89,37 +96,54 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
 
   // ── Element actions ────────────────────────────────────────────────────────
 
-  addElement: (el) =>
+  addElement: (el) => {
+    lastEdit = null;
     set((s) => ({
       past:     pushHistory(s.past, s.elements), // snapshot before mutation
       future:   [],                              // new action clears redo stack
       elements: [...s.elements, el],
       isDirty:  true,
-    })),
+    }));
+  },
 
-  updateElement: (id, patch) =>
+  updateElement: (id, patch, forceSnapshot = false) => {
+    const patchKeys = Object.keys(patch).sort().join(',');
+    const now = Date.now();
+    const canCoalesce =
+      !forceSnapshot &&
+      lastEdit !== null &&
+      lastEdit.id === id &&
+      lastEdit.keys === patchKeys &&
+      now - lastEdit.timestamp < 500;
+
+    lastEdit = forceSnapshot ? null : { id, keys: patchKeys, timestamp: now };
+
     set((s) => ({
-      past:     pushHistory(s.past, s.elements),
+      past:     canCoalesce ? s.past : pushHistory(s.past, s.elements),
       future:   [],
       elements: s.elements.map((el) =>
         el.id === id ? { ...el, ...patch } : el
       ),
       isDirty: true,
-    })),
+    }));
+  },
 
-  deleteElement: (id) =>
+  deleteElement: (id) => {
+    lastEdit = null;
     set((s) => ({
       past:       pushHistory(s.past, s.elements),
       future:     [],
       elements:   s.elements.filter((el) => el.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
       isDirty:    true,
-    })),
+    }));
+  },
 
   setSelectedId: (id) => set({ selectedId: id }),
 
-  bringForward: (id) =>
-    set((s) => {
+  bringForward: (id) => {
+    lastEdit = null;
+    return set((s) => {
       const idx = s.elements.findIndex((el) => el.id === id);
       if (idx === -1 || idx >= s.elements.length - 1) return s;
       const newElements = [...s.elements];
@@ -132,10 +156,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         elements: newElements,
         isDirty: true,
       };
-    }),
+    });
+  },
 
-  sendBackward: (id) =>
-    set((s) => {
+  sendBackward: (id) => {
+    lastEdit = null;
+    return set((s) => {
       const idx = s.elements.findIndex((el) => el.id === id);
       if (idx <= 0) return s;
       const newElements = [...s.elements];
@@ -148,10 +174,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         elements: newElements,
         isDirty: true,
       };
-    }),
+    });
+  },
 
-  bringToFront: (id) =>
-    set((s) => {
+  bringToFront: (id) => {
+    lastEdit = null;
+    return set((s) => {
       const idx = s.elements.findIndex((el) => el.id === id);
       if (idx === -1 || idx === s.elements.length - 1) return s;
       const target = s.elements[idx];
@@ -162,10 +190,12 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         elements: [...remaining, target],
         isDirty: true,
       };
-    }),
+    });
+  },
 
-  sendToBack: (id) =>
-    set((s) => {
+  sendToBack: (id) => {
+    lastEdit = null;
+    return set((s) => {
       const idx = s.elements.findIndex((el) => el.id === id);
       if (idx <= 0) return s;
       const target = s.elements[idx];
@@ -176,46 +206,54 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         elements: [target, ...remaining],
         isDirty: true,
       };
-    }),
+    });
+  },
 
   // ── Undo / Redo ────────────────────────────────────────────────────────────
 
   undo: () => {
-    const { past, elements, future } = get();
+    lastEdit = null;
+    const { past, elements, future, selectedId } = get();
     if (past.length === 0) return;
 
     const previous  = past[past.length - 1]; // last snapshot
     const newPast   = past.slice(0, past.length - 1);
     const newFuture = [elements, ...future];  // push current to redo stack
+    const newSelectedId = selectedId && previous.some((el) => el.id === selectedId) ? selectedId : null;
 
     set({
-      past:    newPast,
-      future:  newFuture,
-      elements: previous,
-      isDirty: true,
+      past:       newPast,
+      future:     newFuture,
+      elements:   previous,
+      selectedId: newSelectedId,
+      isDirty:    true,
     });
   },
 
   redo: () => {
-    const { past, elements, future } = get();
+    lastEdit = null;
+    const { past, elements, future, selectedId } = get();
     if (future.length === 0) return;
 
     const next      = future[0];
     const newFuture = future.slice(1);
     const newPast   = pushHistory(past, elements);
+    const newSelectedId = selectedId && next.some((el) => el.id === selectedId) ? selectedId : null;
 
     set({
-      past:    newPast,
-      future:  newFuture,
-      elements: next,
-      isDirty: true,
+      past:       newPast,
+      future:     newFuture,
+      elements:   next,
+      selectedId: newSelectedId,
+      isDirty:    true,
     });
   },
 
   // ── Canvas management ──────────────────────────────────────────────────────
 
-  newCanvas: (name, width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) =>
-    set({
+  newCanvas: (name, width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) => {
+    lastEdit = null;
+    return set({
       canvasId:     null,
       canvasName:   name,
       canvasWidth:  width,
@@ -227,14 +265,16 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       pan:          { x: 0, y: 0 },
       past:         [],
       future:       [],
-    }),
+    });
+  },
 
   /**
    * Load a full canvas document from the API into the store.
    * Clears history so undo can't reach the previous session's state.
    */
-  loadCanvas: (doc) =>
-    set({
+  loadCanvas: (doc) => {
+    lastEdit = null;
+    return set({
       canvasId:     doc._id,
       canvasName:   doc.name,
       canvasWidth:  doc.width,
@@ -246,7 +286,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       pan:          { x: 0, y: 0 },
       past:         [],
       future:       [],
-    }),
+    });
+  },
 
   setCanvasName: (name) => set({ canvasName: name, isDirty: true }),
 
