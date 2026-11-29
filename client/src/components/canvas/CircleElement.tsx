@@ -8,11 +8,12 @@ import { snap } from '../../utils/snap';
 interface Props {
   element: CanvasElement;
   isSelected: boolean;
+  isDraggable?: boolean;
   onSelect: () => void;
-  onChange: (patch: Partial<CanvasElement>) => void;
+  onChange: (patch: Partial<CanvasElement>, forceSnapshot?: boolean) => void;
 }
 
-export function CircleElement({ element, isSelected, onSelect, onChange }: Props) {
+export function CircleElement({ element, isSelected, isDraggable = true, onSelect, onChange }: Props) {
   const shapeRef = useRef<Konva.Circle>(null);
   const snapToGrid = useCanvasStore((s) => s.snapToGrid);
   const gridSize   = useCanvasStore((s) => s.gridSize);
@@ -26,14 +27,15 @@ export function CircleElement({ element, isSelected, onSelect, onChange }: Props
       radius={element.radius ?? 50}
       fill={element.fill}
       rotation={element.rotation}
-      draggable
+      draggable={isDraggable}
       onClick={onSelect}
+      onMouseDown={onSelect}
       onTap={onSelect}
       onDragEnd={(e) => {
-        onChange({
-          x: snap(e.target.x(), gridSize, snapToGrid),
-          y: snap(e.target.y(), gridSize, snapToGrid),
-        });
+        const x = snap(e.target.x(), gridSize, snapToGrid);
+        const y = snap(e.target.y(), gridSize, snapToGrid);
+        e.target.position({ x, y });
+        onChange({ x, y }, true);
       }}
       /**
        * For circles, Konva scales uniformly via scaleX.
@@ -41,14 +43,18 @@ export function CircleElement({ element, isSelected, onSelect, onChange }: Props
        */
       onTransformEnd={() => {
         const node = shapeRef.current!;
+        const x = snap(node.x(), gridSize, snapToGrid);
+        const y = snap(node.y(), gridSize, snapToGrid);
+        node.position({ x, y });
+
         const scaleAvg = (node.scaleX() + node.scaleY()) / 2;
         const rawRadius = node.radius() * scaleAvg;
         onChange({
-          x:        snap(node.x(), gridSize, snapToGrid),
-          y:        snap(node.y(), gridSize, snapToGrid),
+          x,
+          y,
           radius:   Math.max(5, snap(rawRadius, gridSize, snapToGrid)),
           rotation: node.rotation(),
-        });
+        }, true);
         node.scaleX(1);
         node.scaleY(1);
       }}
