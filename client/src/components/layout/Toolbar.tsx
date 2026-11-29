@@ -1,5 +1,7 @@
 import { nanoid } from 'nanoid';
+import type Konva from 'konva';
 import { useCanvasStore } from '../../store/useCanvasStore';
+import { getStageInstance } from '../canvas/stageRef';
 import styles from './Toolbar.module.css';
 
 export function Toolbar() {
@@ -45,15 +47,45 @@ export function Toolbar() {
     if (selectedId) deleteElement(selectedId);
   };
 
-  /** Export the Konva stage as PNG via the hidden canvas element */
+  /** Export the Konva stage as PNG */
   const handleExport = () => {
-    // Find the Konva canvas element in the DOM
-    const stageCanvas = document.querySelector('.konvajs-content canvas') as HTMLCanvasElement | null;
-    if (!stageCanvas) return;
+    const stage = getStageInstance();
+    if (!stage) return;
 
+    // Save stage scale and position
+    const oldScaleX = stage.scaleX();
+    const oldScaleY = stage.scaleY();
+    const oldX = stage.x();
+    const oldY = stage.y();
+
+    // Detach Transformer
+    const tr = stage.findOne('Transformer') as Konva.Transformer | undefined;
+    const oldNodes = tr ? tr.nodes() : [];
+    if (tr) {
+      tr.nodes([]);
+    }
+
+    // Reset scale to 1 and position to 0,0
+    stage.scale({ x: 1, y: 1 });
+    stage.position({ x: 0, y: 0 });
+    stage.batchDraw();
+
+    // Export with 2x pixel ratio
+    const dataUrl = stage.toDataURL({ pixelRatio: 2 });
+
+    // Restore stage scale, position, and transformer
+    stage.scale({ x: oldScaleX, y: oldScaleY });
+    stage.position({ x: oldX, y: oldY });
+    if (tr) {
+      tr.nodes(oldNodes);
+    }
+    stage.batchDraw();
+
+    // Download as <canvasName>.png
+    const canvasName = useCanvasStore.getState().canvasName || 'canvas';
     const link = document.createElement('a');
-    link.download = 'canvas-export.png';
-    link.href = stageCanvas.toDataURL('image/png');
+    link.download = `${canvasName}.png`;
+    link.href = dataUrl;
     link.click();
   };
 
