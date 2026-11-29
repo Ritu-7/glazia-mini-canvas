@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useCanvasStore } from '../../store/useCanvasStore';
 import { canvasApi } from '../../api/canvasApi';
 import { useToast } from '../ui/Toast';
@@ -8,24 +8,32 @@ import { Spinner } from '../ui/Spinner';
 import styles from './TopBar.module.css';
 
 export function TopBar() {
-  const canvasId   = useCanvasStore((s) => s.canvasId);
-  const canvasName = useCanvasStore((s) => s.canvasName);
-  const isDirty    = useCanvasStore((s) => s.isDirty);
-  const elements   = useCanvasStore((s) => s.elements);
+  const canvasId     = useCanvasStore((s) => s.canvasId);
+  const canvasName   = useCanvasStore((s) => s.canvasName);
+  const isDirty      = useCanvasStore((s) => s.isDirty);
+  const elements     = useCanvasStore((s) => s.elements);
   const canvasWidth  = useCanvasStore((s) => s.canvasWidth);
   const canvasHeight = useCanvasStore((s) => s.canvasHeight);
+  const snapToGrid   = useCanvasStore((s) => s.snapToGrid);
+  const setSnapToGrid= useCanvasStore((s) => s.setSnapToGrid);
+  const zoom         = useCanvasStore((s) => s.zoom);
+  const setZoom      = useCanvasStore((s) => s.setZoom);
+  const resetView    = useCanvasStore((s) => s.resetView);
   const { newCanvas, loadCanvas, setCanvasName, markSaved } = useCanvasStore();
 
   const { showToast } = useToast();
 
-  const [saving,       setSaving]       = useState(false);
-  const [showNewModal, setShowNewModal] = useState(false);
-  const [showOpenModal, setShowOpenModal] = useState(false);
-  const [editingName,  setEditingName]  = useState(false);
-  const [nameInput,    setNameInput]    = useState('');
+  const [saving,        setSaving]       = useState(false);
+  const [autoSavedMsg,  setAutoSavedMsg] = useState<string | null>(null);
+  const [showNewModal,  setShowNewModal] = useState(false);
+  const [showOpenModal, setShowOpenModal]= useState(false);
+  const [editingName,   setEditingName]  = useState(false);
+  const [nameInput,     setNameInput]    = useState('');
 
-  // ── Save ─────────────────────────────────────────────────────────────────
-  const handleSave = async () => {
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // ── Save function ────────────────────────────────────────────────────────
+  const handleSave = async (silent = false) => {
     if (saving) return;
     setSaving(true);
     try {
@@ -36,17 +44,38 @@ export function TopBar() {
         markSaved(data._id);
       } else {
         const { data } = await canvasApi.create({ name: canvasName, width: canvasWidth, height: canvasHeight });
-        // Create stores name & dimensions; now save elements via PUT
         const { data: full } = await canvasApi.update(data._id, payload);
         markSaved(full._id);
       }
-      showToast('Canvas saved!', 'success');
+      if (silent) {
+        setAutoSavedMsg('Auto-saved');
+        setTimeout(() => setAutoSavedMsg(null), 3000);
+      } else {
+        showToast('Canvas saved!', 'success');
+      }
     } catch {
-      showToast('Save failed. Check your connection.', 'error');
+      if (!silent) showToast('Save failed. Check your connection.', 'error');
     } finally {
       setSaving(false);
     }
   };
+
+  // ── Debounced Auto-Save (only for already saved canvases) ──────────────────
+  useEffect(() => {
+    if (!canvasId || !isDirty) return;
+
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+    }
+
+    autoSaveTimerRef.current = setTimeout(() => {
+      handleSave(true);
+    }, 2500);
+
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  }, [canvasId, isDirty, elements, canvasName]);
 
   // ── Open existing canvas ──────────────────────────────────────────────────
   const handleOpen = async (id: string) => {
@@ -73,13 +102,20 @@ export function TopBar() {
   return (
     <>
       <header className={styles.topbar}>
-        {/* Left group: New + Open */}
+        {/* Left group: New + Open + Grid Toggle */}
         <div className={styles.group}>
           <button className={styles.btnOutline} onClick={() => setShowNewModal(true)}>+ New</button>
           <button className={styles.btnOutline} onClick={() => setShowOpenModal(true)}>Open</button>
+          <button
+            className={`${styles.btnOutline} ${snapToGrid ? styles.btnActive : ''}`}
+            onClick={() => setSnapToGrid(!snapToGrid)}
+            title="Toggle Grid & Snapping"
+          >
+            Grid {snapToGrid ? 'ON' : 'OFF'}
+          </button>
         </div>
 
-        {/* Centre: canvas name (editable) + dirty indicator */}
+        {/* Centre: canvas name (editable) + dirty / auto-saved indicator */}
         <div className={styles.nameWrap}>
           {editingName ? (
             <input
@@ -95,14 +131,23 @@ export function TopBar() {
               {canvasName}
             </button>
           )}
-          {isDirty && <span className={styles.dirty} title="Unsaved changes">●</span>}
+          {isDirty && !autoSavedMsg && <span className={styles.dirty} title="Unsaved changes">●</span>}
+          {autoSavedMsg && <span className={styles.statusText}>{autoSavedMsg}</span>}
         </div>
 
-        {/* Right group: Save */}
+        {/* Right group: Zoom controls + Save */}
         <div className={styles.group}>
+          <div className={styles.zoomGroup}>
+            <button className={styles.zoomBtn} onClick={() => setZoom(zoom - 0.1)} title="Zoom Out">−</button>
+            <span className={styles.zoomVal} onClick={resetView} title="Click to reset zoom (100%)">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button className={styles.zoomBtn} onClick={() => setZoom(zoom + 0.1)} title="Zoom In">+</button>
+          </div>
+
           <button
             className={`${styles.btnPrimary} ${saving ? styles.saving : ''}`}
-            onClick={handleSave}
+            onClick={() => handleSave(false)}
             disabled={saving || !isDirty}
           >
             {saving ? <Spinner /> : 'Save'}

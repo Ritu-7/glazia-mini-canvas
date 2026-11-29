@@ -76,3 +76,49 @@
 }
 .btnPrimary:hover:not(:disabled) { background: var(--accent-hover); }
 .btnPrimary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btnActive {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.zoomGroup {
+  display: flex;
+  align-items: center;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.zoomBtn {
+  padding: 0.35rem 0.6rem;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+
+.zoomBtn:hover {
+  background: var(--border);
+}
+
+.zoomVal {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  min-width: 45px;
+  text-align: center;
+  font-family: monospace;
+  cursor: pointer;
+}
+
+.zoomVal:hover {
+  color: var(--text);
+}
+
+.statusText {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
