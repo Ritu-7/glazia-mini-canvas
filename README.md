@@ -210,14 +210,56 @@ Response 204 No Content
 
 ---
 
+## Running Tests
+
+### Schema / API Validation Tests (no DB required)
+```bash
+cd server
+npx ts-node --transpile-only src/api-test.ts
+# Expected: 12 passed, 0 failed
+```
+
+This validates all Zod schemas: ObjectId format, discriminated union element types, required fields per type, default values, and rejection of bad data.
+
+### Manual End-to-End Test
+
+With MongoDB running and server started (`npm run dev`):
+
+```bash
+# 1. Create a canvas
+curl -s -X POST http://localhost:5000/api/canvases \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Test Canvas","width":1200,"height":700}' | jq .
+
+# 2. List canvases
+curl -s http://localhost:5000/api/canvases | jq .
+
+# 3. Save with elements (replace ID from step 1)
+curl -s -X PUT http://localhost:5000/api/canvases/CANVAS_ID \
+  -H "Content-Type: application/json" \
+  -d '{"elements":[{"id":"el1","type":"rect","x":100,"y":100,"width":200,"height":120,"rotation":0,"fill":"#3b82f6"}]}' | jq .
+
+# 4. Retrieve
+curl -s http://localhost:5000/api/canvases/CANVAS_ID | jq .
+
+# 5. Test 400 on bad ObjectId
+curl -s http://localhost:5000/api/canvases/notanid | jq .
+
+# 6. Delete
+curl -s -X DELETE http://localhost:5000/api/canvases/CANVAS_ID -w "%{http_code}"
+```
+
+---
+
 ## Known Limitations / Incomplete Features
 
 - Text is not double-click editable on canvas (edit via Properties Panel instead)
-- No undo/redo (bonus feature — not yet implemented)
-- No z-order controls (bonus)
-- No PNG export (bonus)
+- No z-order controls (bonus — not implemented)
+- No grid/snap (bonus — not implemented)
+- No zoom/pan (bonus — not implemented)
 - No authentication (intentionally skipped per spec)
 - Canvas dimensions are fixed at creation time (not resizable after)
+- Bundle size is ~513KB gzipped (Konva is large) — could be reduced with dynamic imports
 
 ---
 
