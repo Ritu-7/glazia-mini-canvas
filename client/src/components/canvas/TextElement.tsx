@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { Text } from 'react-konva';
 import Konva from 'konva';
 import type { CanvasElement } from '../../types/canvas';
+import { useCanvasStore } from '../../store/useCanvasStore';
+import { snap } from '../../utils/snap';
 
 interface Props {
   element: CanvasElement;
@@ -12,6 +14,8 @@ interface Props {
 
 export function TextElement({ element, isSelected, onSelect, onChange }: Props) {
   const shapeRef = useRef<Konva.Text>(null);
+  const snapToGrid = useCanvasStore((s) => s.snapToGrid);
+  const gridSize   = useCanvasStore((s) => s.gridSize);
 
   return (
     <Text
@@ -28,7 +32,10 @@ export function TextElement({ element, isSelected, onSelect, onChange }: Props) 
       onClick={onSelect}
       onTap={onSelect}
       onDragEnd={(e) => {
-        onChange({ x: e.target.x(), y: e.target.y() });
+        onChange({
+          x: snap(e.target.x(), gridSize, snapToGrid),
+          y: snap(e.target.y(), gridSize, snapToGrid),
+        });
       }}
       /**
        * Text resize: scaleX affects the rendered width of the text box.
@@ -36,10 +43,11 @@ export function TextElement({ element, isSelected, onSelect, onChange }: Props) 
        */
       onTransformEnd={() => {
         const node = shapeRef.current!;
+        const rawW = node.width() * node.scaleX();
         onChange({
-          x:        node.x(),
-          y:        node.y(),
-          width:    Math.max(20, node.width() * node.scaleX()),
+          x:        snap(node.x(), gridSize, snapToGrid),
+          y:        snap(node.y(), gridSize, snapToGrid),
+          width:    Math.max(20, snap(rawW, gridSize, snapToGrid)),
           rotation: node.rotation(),
         });
         node.scaleX(1);

@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { Circle } from 'react-konva';
 import Konva from 'konva';
 import type { CanvasElement } from '../../types/canvas';
+import { useCanvasStore } from '../../store/useCanvasStore';
+import { snap } from '../../utils/snap';
 
 interface Props {
   element: CanvasElement;
@@ -12,6 +14,8 @@ interface Props {
 
 export function CircleElement({ element, isSelected, onSelect, onChange }: Props) {
   const shapeRef = useRef<Konva.Circle>(null);
+  const snapToGrid = useCanvasStore((s) => s.snapToGrid);
+  const gridSize   = useCanvasStore((s) => s.gridSize);
 
   return (
     <Circle
@@ -26,7 +30,10 @@ export function CircleElement({ element, isSelected, onSelect, onChange }: Props
       onClick={onSelect}
       onTap={onSelect}
       onDragEnd={(e) => {
-        onChange({ x: e.target.x(), y: e.target.y() });
+        onChange({
+          x: snap(e.target.x(), gridSize, snapToGrid),
+          y: snap(e.target.y(), gridSize, snapToGrid),
+        });
       }}
       /**
        * For circles, Konva scales uniformly via scaleX.
@@ -35,10 +42,11 @@ export function CircleElement({ element, isSelected, onSelect, onChange }: Props
       onTransformEnd={() => {
         const node = shapeRef.current!;
         const scaleAvg = (node.scaleX() + node.scaleY()) / 2;
+        const rawRadius = node.radius() * scaleAvg;
         onChange({
-          x:        node.x(),
-          y:        node.y(),
-          radius:   Math.max(5, node.radius() * scaleAvg),
+          x:        snap(node.x(), gridSize, snapToGrid),
+          y:        snap(node.y(), gridSize, snapToGrid),
+          radius:   Math.max(5, snap(rawRadius, gridSize, snapToGrid)),
           rotation: node.rotation(),
         });
         node.scaleX(1);

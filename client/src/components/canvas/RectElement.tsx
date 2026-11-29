@@ -2,6 +2,8 @@ import { useRef } from 'react';
 import { Rect } from 'react-konva';
 import Konva from 'konva';
 import type { CanvasElement } from '../../types/canvas';
+import { useCanvasStore } from '../../store/useCanvasStore';
+import { snap } from '../../utils/snap';
 
 interface Props {
   element: CanvasElement;
@@ -12,6 +14,8 @@ interface Props {
 
 export function RectElement({ element, isSelected, onSelect, onChange }: Props) {
   const shapeRef = useRef<Konva.Rect>(null);
+  const snapToGrid = useCanvasStore((s) => s.snapToGrid);
+  const gridSize   = useCanvasStore((s) => s.gridSize);
 
   return (
     <Rect
@@ -26,9 +30,12 @@ export function RectElement({ element, isSelected, onSelect, onChange }: Props) 
       draggable
       onClick={onSelect}
       onTap={onSelect}
-      // After dragging: persist new x/y to store
+      // After dragging: persist new x/y to store (with optional grid snapping)
       onDragEnd={(e) => {
-        onChange({ x: e.target.x(), y: e.target.y() });
+        onChange({
+          x: snap(e.target.x(), gridSize, snapToGrid),
+          y: snap(e.target.y(), gridSize, snapToGrid),
+        });
       }}
       /**
        * onTransformEnd: Konva Transformer modifies scaleX/scaleY on the node.
@@ -37,11 +44,13 @@ export function RectElement({ element, isSelected, onSelect, onChange }: Props) 
        */
       onTransformEnd={() => {
         const node = shapeRef.current!;
+        const rawW = node.width() * node.scaleX();
+        const rawH = node.height() * node.scaleY();
         onChange({
-          x:        node.x(),
-          y:        node.y(),
-          width:    Math.max(5, node.width()  * node.scaleX()),
-          height:   Math.max(5, node.height() * node.scaleY()),
+          x:        snap(node.x(), gridSize, snapToGrid),
+          y:        snap(node.y(), gridSize, snapToGrid),
+          width:    Math.max(5, snap(rawW, gridSize, snapToGrid)),
+          height:   Math.max(5, snap(rawH, gridSize, snapToGrid)),
           rotation: node.rotation(),
         });
         // Reset scale to 1 — the shape now reflects true width/height
