@@ -9,19 +9,34 @@
   display: flex;
   flex: 1;
   overflow: hidden;
+  min-height: 0;
 }
 
+/* The scrollable canvas area — takes all space between toolbar and panel */
 .canvasArea {
   flex: 1;
   overflow: auto;
   display: flex;
   align-items: flex-start;
   justify-content: flex-start;
-  background: var(--bg);
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 23px,
+    rgba(255,255,255,0.03) 23px,
+    rgba(255,255,255,0.03) 24px
+  ),
+  repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent 23px,
+    rgba(255,255,255,0.03) 23px,
+    rgba(255,255,255,0.03) 24px
+  );
   padding: 2rem;
 }
 
 .canvasScroll {
-  /* Allow the stage to be larger than the viewport */
   display: inline-block;
+  flex-shrink: 0;
 }
