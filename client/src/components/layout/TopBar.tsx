@@ -12,8 +12,6 @@ export function TopBar() {
   const canvasName   = useCanvasStore((s) => s.canvasName);
   const isDirty      = useCanvasStore((s) => s.isDirty);
   const elements     = useCanvasStore((s) => s.elements);
-  const canvasWidth  = useCanvasStore((s) => s.canvasWidth);
-  const canvasHeight = useCanvasStore((s) => s.canvasHeight);
   const snapToGrid   = useCanvasStore((s) => s.snapToGrid);
   const setSnapToGrid= useCanvasStore((s) => s.setSnapToGrid);
   const zoom         = useCanvasStore((s) => s.zoom);
@@ -31,20 +29,36 @@ export function TopBar() {
   const [nameInput,     setNameInput]    = useState('');
 
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSaveRef   = useRef(false);
 
   // ── Save function ────────────────────────────────────────────────────────
   const handleSave = async (silent = false) => {
-    if (saving) return;
+    if (saving) {
+      // If save is already in-flight, mark pending so it saves afterwards
+      pendingSaveRef.current = true;
+      return;
+    }
     setSaving(true);
-    try {
-      const payload = { name: canvasName, width: canvasWidth, height: canvasHeight, elements };
+    pendingSaveRef.current = false;
 
-      if (canvasId) {
-        const { data } = await canvasApi.update(canvasId, payload);
-        markSaved(data._id);
+    // Snapshot version and payload from getState() at the moment save starts
+    const state = useCanvasStore.getState();
+    const savedVersion = state.version;
+    const currentId = state.canvasId;
+    const payload = {
+      name:     state.canvasName,
+      width:    state.canvasWidth,
+      height:   state.canvasHeight,
+      elements: state.elements,
+    };
+
+    try {
+      if (currentId) {
+        const { data } = await canvasApi.update(currentId, payload);
+        markSaved(data._id, savedVersion);
       } else {
         const { data } = await canvasApi.create(payload);
-        markSaved(data._id);
+        markSaved(data._id, savedVersion);
       }
       if (silent) {
         setAutoSavedMsg('Auto-saved');
@@ -56,6 +70,12 @@ export function TopBar() {
       if (!silent) showToast('Save failed. Check your connection.', 'error');
     } finally {
       setSaving(false);
+      // If edits arrived while saving or another save was requested, schedule auto-save
+      const latestState = useCanvasStore.getState();
+      if ((pendingSaveRef.current || latestState.isDirty) && latestState.canvasId) {
+        if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = setTimeout(() => { void handleSave(true); }, 2500);
+      }
     }
   };
 

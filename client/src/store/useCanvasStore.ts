@@ -16,6 +16,11 @@ interface CanvasState {
   // Dirty flag: true whenever elements/name changed since last save
   isDirty: boolean;
 
+  // Version counter — incremented on every mutation that sets isDirty.
+  // Used by markSaved to avoid clearing isDirty for edits made during a
+  // concurrent in-flight save request.
+  version: number;
+
   // ── Grid & Snapping ──────────────────────────────────────────────────────
   snapToGrid: boolean;
   gridSize:   number;
@@ -52,7 +57,7 @@ interface CanvasState {
   newCanvas:     (name: string, width?: number, height?: number) => void;
   loadCanvas:    (doc: CanvasDoc) => void;
   setCanvasName: (name: string) => void;
-  markSaved:     (id: string) => void;
+  markSaved:     (id: string, savedVersion: number) => void;
 }
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -82,6 +87,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   elements:     [],
   selectedId:   null,
   isDirty:      false,
+  version:      0,
   snapToGrid:   false,
   gridSize:     20,
   zoom:         1,
@@ -103,6 +109,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       future:   [],                              // new action clears redo stack
       elements: [...s.elements, el],
       isDirty:  true,
+      version:  s.version + 1,
     }));
   },
 
@@ -125,6 +132,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         el.id === id ? { ...el, ...patch } : el
       ),
       isDirty: true,
+      version: s.version + 1,
     }));
   },
 
@@ -136,6 +144,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       elements:   s.elements.filter((el) => el.id !== id),
       selectedId: s.selectedId === id ? null : s.selectedId,
       isDirty:    true,
+      version:    s.version + 1,
     }));
   },
 
@@ -155,6 +164,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         future: [],
         elements: newElements,
         isDirty: true,
+        version: s.version + 1,
       };
     });
   },
@@ -173,6 +183,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         future: [],
         elements: newElements,
         isDirty: true,
+        version: s.version + 1,
       };
     });
   },
@@ -189,6 +200,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         future: [],
         elements: [...remaining, target],
         isDirty: true,
+        version: s.version + 1,
       };
     });
   },
@@ -205,6 +217,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         future: [],
         elements: [target, ...remaining],
         isDirty: true,
+        version: s.version + 1,
       };
     });
   },
@@ -221,13 +234,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const newFuture = [elements, ...future];  // push current to redo stack
     const newSelectedId = selectedId && previous.some((el) => el.id === selectedId) ? selectedId : null;
 
-    set({
+    set((s) => ({
       past:       newPast,
       future:     newFuture,
       elements:   previous,
       selectedId: newSelectedId,
       isDirty:    true,
-    });
+      version:    s.version + 1,
+    }));
   },
 
   redo: () => {
@@ -240,13 +254,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     const newPast   = pushHistory(past, elements);
     const newSelectedId = selectedId && next.some((el) => el.id === selectedId) ? selectedId : null;
 
-    set({
+    set((s) => ({
       past:       newPast,
       future:     newFuture,
       elements:   next,
       selectedId: newSelectedId,
       isDirty:    true,
-    });
+      version:    s.version + 1,
+    }));
   },
 
   // ── Canvas management ──────────────────────────────────────────────────────
@@ -261,6 +276,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       elements:     [],
       selectedId:   null,
       isDirty:      false,
+      version:      0,
       zoom:         1,
       pan:          { x: 0, y: 0 },
       past:         [],
@@ -282,6 +298,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
       elements:     doc.elements,
       selectedId:   null,
       isDirty:      false,
+      version:      0,
       zoom:         1,
       pan:          { x: 0, y: 0 },
       past:         [],
@@ -289,8 +306,18 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
     });
   },
 
-  setCanvasName: (name) => set({ canvasName: name, isDirty: true }),
+  setCanvasName: (name) => set((s) => ({ canvasName: name, isDirty: true, version: s.version + 1 })),
 
-  /** Called after a successful save — clears the dirty flag and stores the id */
-  markSaved: (id) => set({ canvasId: id, isDirty: false }),
+  /**
+   * Called after a successful save.
+   * Always stores the new canvasId.
+   * Only clears isDirty if the store version matches the version that was
+   * in-flight when the save request started — this prevents clobbering edits
+   * the user made while the request was in-flight.
+   */
+  markSaved: (id, savedVersion) =>
+    set((s) => ({
+      canvasId: id,
+      isDirty:  s.version === savedVersion ? false : s.isDirty,
+    })),
 }));
