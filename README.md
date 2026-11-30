@@ -276,12 +276,19 @@ curl -s -X DELETE http://localhost:5000/api/canvases/CANVAS_ID -w "%{http_code}"
 1. Push repo to GitHub
 2. Create a new **Web Service** on [Render](https://render.com) or [Railway](https://railway.app)
 3. Set root directory to `server`
-4. Build command: `npm install && npm run build`
-5. Start command: `node dist/index.js`
+4. Build command: `npm install --include=dev && npm run build`
+5. Start command: `npm start`
 6. Add environment variables:
    - `MONGODB_URI` — your Atlas connection string
-   - `CLIENT_ORIGIN` — your Vercel/Netlify frontend URL
+   - `CLIENT_ORIGIN` — your Vercel/Netlify frontend URL (exact URL with no trailing slash)
    - `PORT` — usually auto-set by platform
+   - `NODE_VERSION` — `20`
+
+> [!NOTE]
+> - In MongoDB Atlas, allow network access from 0.0.0.0/0 (Render IPs change).
+> - Set the Render health check path to /health.
+> - CLIENT_ORIGIN must be the exact frontend URL with no trailing slash.
+> - On free-tier hosting the first request after idle can take 30-60 seconds (cold start).
 
 ### Frontend (Vercel / Netlify)
 
