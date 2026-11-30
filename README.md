@@ -3,8 +3,6 @@
 A full-stack design canvas application built as a take-home internship assignment.
 Draw rectangles, circles and text on a canvas, style them in the properties panel, and save/reload your work via a REST API backed by MongoDB.
 
-**Live demo:** https://glazia-mini-canvas.vercel.app *(placeholder)*
-
 ---
 
 ## Features
@@ -222,8 +220,7 @@ Response 204 No Content
 
 ### Schema / API Validation Tests (no DB required)
 ```bash
-cd server
-npx ts-node --transpile-only src/api-test.ts
+cd server && npm test
 # Expected: 12 passed, 0 failed
 ```
 
@@ -265,6 +262,7 @@ curl -s -X DELETE http://localhost:5000/api/canvases/CANVAS_ID -w "%{http_code}"
 - No layers list panel (z-order buttons only)
 - No authentication
 - Auto-save applies only after the first manual save
+- Exported PNG has a white background and excludes the grid
 - Canvas dimensions are configured at creation time (1200x700 by default)
 - Bundle size is ~519KB minified (~165KB gzipped), primarily due to Konva.js
 
