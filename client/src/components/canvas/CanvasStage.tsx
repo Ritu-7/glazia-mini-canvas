@@ -171,10 +171,7 @@ export function CanvasStage() {
       }}
     >
       <Stage
-        ref={(node) => {
-          (stageRef as React.MutableRefObject<Konva.Stage | null>).current = node;
-          setStageInstance(node);
-        }}
+        ref={stageRef}
         width={canvasWidth}
         height={canvasHeight}
         scaleX={zoom}
